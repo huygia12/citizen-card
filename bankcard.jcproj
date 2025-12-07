@@ -1,0 +1,19 @@
+<JavaCardProject name="bankcard">
+<USER>
+<PKG name="bankcard" aid="11 22 33 44 55" major="1" minor="0">
+<APPLET aid="11 22 33 44 55 00" instanceaid="" parameter="" authority="" privileges="" index="19432" name="CitizenCard"/>
+<CLASS name="AesConfig"/>
+<CLASS name="RsaConfig"/>
+<CLASS name="UtilLC"/>
+<CLASS name="PBKDF2Util"/>
+</PKG>
+<PKG name="Lab1" aid="00 00 00 00 00 01" major="1" minor="1">
+<APPLET aid="00 00 00 00 00 01 04" instanceaid="" parameter="" authority="" privileges="" index="184" name="Th1Bai4"/>
+<APPLET aid="00 00 00 00 00 01 05" instanceaid="" parameter="" authority="" privileges="" index="-1616" name="Th1Bai5"/>
+</PKG>
+<PKG name="Lab4" aid="44 49 45 4D 5F 54 48" major="1" minor="1">
+<APPLET aid="44 49 45 4D 5F 54 48 49" instanceaid="" parameter="" authority="" privileges="" index="-13136" name="Lab4"/>
+</PKG>
+<Libs/>
+</USER>
+</JavaCardProject>

@@ -1,0 +1,10 @@
+<JavaCardConfiguration name="bankcard">
+    <Config activeconfig="Debug">
+        <ConfigItem name="Debug" chipPack="JAVACOS">
+            <InstallConfig>
+                <PKG project_name="bankcard" pkg_name="bankcard" aid="11 22 33 44 55" major="1" minor="0" />
+            </InstallConfig>
+            <ScriptConfig before_build="" after_build="" />
+        </ConfigItem>
+    </Config>
+</JavaCardConfiguration>

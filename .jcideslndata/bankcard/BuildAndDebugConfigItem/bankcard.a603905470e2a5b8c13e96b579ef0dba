@@ -1,0 +1,50 @@
+<JavaCardProject name="bankcard" version="2">
+<USER location="src/">
+<PKG name="bankcard" aid="11 22 33 44 55" major="1" minor="0">
+<APPLET aid="11 22 33 44 55 00" instanceaid="" parameter="" authority="" privileges="" index="19432" name="CitizenCard"/>
+<CLASS name="AesConfig"/>
+<CLASS name="RsaConfig"/>
+<CLASS name="UtilLC"/>
+</PKG>
+<PKG name="Lab1" aid="00 00 00 00 00 01" major="1" minor="1">
+<APPLET aid="00 00 00 00 00 01 04" instanceaid="" parameter="" authority="" privileges="" index="184" name="Th1Bai4"/>
+<APPLET aid="00 00 00 00 00 01 05" instanceaid="" parameter="" authority="" privileges="" index="-1616" name="Th1Bai5"/>
+</PKG>
+<PKG name="Lab4" aid="44 49 45 4D 5F 54 48" major="1" minor="1">
+<APPLET aid="44 49 45 4D 5F 54 48 49" instanceaid="" parameter="" authority="" privileges="" index="-13136" name="Lab4"/>
+</PKG>
+</USER>
+<BuildPropertyConfig>
+<JCKit_Option>
+<OutType>EXP JCA CAP</OutType>
+<_SupportInt>1</_SupportInt>
+<_verbos>0</_verbos>
+<_nowarn>0</_nowarn>
+<_debug>1</_debug>
+<_nobanner>0</_nobanner>
+<_noverify>0</_noverify>
+<_mask>0</_mask>
+<_Adddition/>
+<ExportPaths/>
+</JCKit_Option>
+<JavaCompilerOption>
+<_Source>1.7</_Source>
+<_Target>1.7</_Target>
+<_Encoding>windows-1252</_Encoding>
+<_GenAllDegugInfo>1</_GenAllDegugInfo>
+<_GenNoWarnings>0</_GenNoWarnings>
+<_OutputAboutCompilerDoing>0</_OutputAboutCompilerDoing>
+<_OutputWhereDeprecatedApisAre>1</_OutputWhereDeprecatedApisAre>
+<_Adddition/>
+<directives/>
+</JavaCompilerOption>
+<Buildpaths>
+<ClasspathEntry>
+<CPE_CONTAINER name="java_card_kit-3_0_4" kind="K_DEFAULT_SYSTEM_JCRE"/>
+</ClasspathEntry>
+<ConvertorBinDirPath/>
+</Buildpaths>
+<ConverterInfo ConverterKid="FTSAFE" ConverterName="ft222"/>
+</BuildPropertyConfig>
+<solution_relate_to_project/>
+</JavaCardProject>

@@ -1,0 +1,63 @@
+# ==========================================
+# JCIDE  Java Card Project .gitignore
+# ==========================================
+
+# Build output directories
+bin
+build
+out
+dist
+target
+gen
+
+# JCIDE-specific workspace and index files
+.jcworkspace
+.jcindex
+.jcproject
+.workspace
+.project
+.settings
+
+# Java
+.class
+.jar
+.war
+.ear
+.zip
+
+# JavaCard CAP files, EXP, JCA, etc.
+.cap
+.exp
+.jca
+.javacard
+.ijc
+.eep
+.rep
+
+# Logs
+.log
+
+# OS-specific
+Thumbs.db
+.DS_Store
+
+# IDEs (VSCode, IntelliJ, Eclipse)
+.vscode
+.idea
+.iml
+
+# Backup  temp
+.bak
+.tmp
+.swp
+.swo
+
+# Certificates
+.pem
+.crt
+.key
+
+# JCIDE emulator data
+emulator
+.flash
+.eeprom
