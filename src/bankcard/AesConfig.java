@@ -16,6 +16,9 @@ public class AesConfig {
 
     // Function to apply PKCS7 padding
     private short applyPadding(byte[] input, short offset, short length) {
+    	if ((short)(length % 16) == 0) {
+			return length;
+		}
         short paddedLength = (short) (length + (16 - (length % 16))); // Next multiple of 16
         byte paddingValue = (byte) 0x00; // Padding byte value
 

@@ -21,7 +21,8 @@ public class CitizenCard extends Applet implements ExtendedLength {
 	private static final byte[] PIN_DEFAULT = new byte[] { (byte) '1', (byte) '2', (byte) '3', (byte) '4', (byte) '5',
 			(byte) '6' };
 	private static final byte PIN_RETRY = 5;
-
+	private final AESKey userDerivedKey;
+	private final AESKey masterDerivedKey;
 	private final AESKey key;
 	private final AesConfig aes;
 
@@ -34,9 +35,12 @@ public class CitizenCard extends Applet implements ExtendedLength {
 
 	// Common Card Info
 	private final byte[] cardId;
-	private final byte[] pin;
+	private final byte[] userPin;
+	private final byte[] masterPin;
 	private byte[] createDate;
 	private byte[] expirationDate;
+	private byte[] wrappedUserAesKey;
+	private byte[] wrappedMasterAesKey;
 
 	// INS
 	private static final byte INS_VERIFY = (byte) 0x00;
@@ -78,21 +82,26 @@ public class CitizenCard extends Applet implements ExtendedLength {
 	// PBKDF2
 	private PBKDF2Util pbkdf2;
 	private byte[] pinSalt; // lu salt (persistent EEPROM)
+	private byte[] masterPinSalt;
 	private static final short SALT_LEN = (short) 16; // 16 bytes salt
-	private static final short PBKDF2_ITERATIONS = (short) 1000; // dieu chinh tuy the
+	private static final short PBKDF2_ITERATIONS = (short) 10; // dieu chinh tuy the
 	private static final short PIN_DERIVED_LEN = (short) 16; // 16 bytes 
 
 	public CitizenCard() {
 		aes = new AesConfig();
-		pin = new byte[16];
+		userPin = new byte[16];
+		masterPin = new byte[16];
 		cardId = new byte[12];
 		createDate = new byte[10];
+		wrappedUserAesKey = new byte[16];
+		wrappedMasterAesKey = new byte[16];
 		retry = PIN_RETRY;
 		tryRemaining = PIN_RETRY;
 		isValidated = false;
 		
 		pbkdf2 = new PBKDF2Util();
 		pinSalt = new byte[SALT_LEN];
+		masterPinSalt = new byte[SALT_LEN];
 		RandomData rng = RandomData.getInstance(RandomData.ALG_SECURE_RANDOM);
 		rng.generateData(pinSalt, (short)0, SALT_LEN);
 
@@ -103,9 +112,11 @@ public class CitizenCard extends Applet implements ExtendedLength {
 			PBKDF2_ITERATIONS,
 			derived, (short)0, PIN_DERIVED_LEN
 		);
-		Util.arrayCopyNonAtomic(derived, (short)0, pin, (short)0, PIN_DERIVED_LEN);
+		Util.arrayCopyNonAtomic(derived, (short)0, userPin, (short)0, PIN_DERIVED_LEN);
 		
 		key = (AESKey) KeyBuilder.buildKey(KeyBuilder.TYPE_AES, (short) 128, false);
+		userDerivedKey = (AESKey) KeyBuilder.buildKey(KeyBuilder.TYPE_AES, (short) 128, false);
+		masterDerivedKey = (AESKey) KeyBuilder.buildKey(KeyBuilder.TYPE_AES, (short) 128, false);
 		
 		avatarBuffer = new byte[IMAGE_MAX_SIZE];
 		avatar = new byte[IMAGE_MAX_SIZE];
@@ -284,39 +295,38 @@ public class CitizenCard extends Applet implements ExtendedLength {
 	}
 
 	private void forgetPin(byte[] buf, APDU apdu) throws ISOException {
-		RandomData rng = RandomData.getInstance(RandomData.ALG_SECURE_RANDOM);
-		rng.generateData(pinSalt, (short)0, SALT_LEN);
-
-		byte[] derived = JCSystem.makeTransientByteArray(PIN_DERIVED_LEN, JCSystem.CLEAR_ON_RESET);
-		pbkdf2.deriveKey(
-			PIN_DEFAULT, (short)0, (short)PIN_DEFAULT.length,
-			pinSalt, (short)0, SALT_LEN,
-			PBKDF2_ITERATIONS,
-			derived, (short)0, PIN_DERIVED_LEN
-		);
-		Util.arrayCopyNonAtomic(derived, (short)0, pin, (short)0, PIN_DERIVED_LEN);
-	}
-
-	private void updatePin(byte[] buf, APDU apdu) throws ISOException {
 		byte offsetCData = ISO7816.OFFSET_EXT_CDATA;
 		short length = 6;
 		
-		if (match(buf, (byte) (offsetCData), length)) {
+		if (matchMasterPin(buf, (byte) (offsetCData), length)) {
 			offsetCData += (byte) (length) + (byte) 1;
-
+			
+			// get plain aes key
+			byte[] plainAesKey = new byte[16];
+			aes.decode(wrappedUserAesKey, 
+						(short) 0, 
+						(short) 16, 
+						userDerivedKey, 
+						plainAesKey,
+						(short) 0);
+						
+			// Derive from new user pin
 			RandomData rng = RandomData.getInstance(RandomData.ALG_SECURE_RANDOM);
 			rng.generateData(pinSalt, (short)0, SALT_LEN);
-
 			byte[] derived = JCSystem.makeTransientByteArray(PIN_DERIVED_LEN, JCSystem.CLEAR_ON_RESET);
-			
 			pbkdf2.deriveKey(
 				buf, (short) offsetCData, length,
 				pinSalt, (short)0, SALT_LEN,
 				PBKDF2_ITERATIONS,
 				derived, (short)0, PIN_DERIVED_LEN
 			);
-
-			Util.arrayCopyNonAtomic(derived, (short)0, pin, (short)0, PIN_DERIVED_LEN);
+			
+			// Save user derived pin
+			Util.arrayCopyNonAtomic(derived, (short)0, userPin, (short)0, PIN_DERIVED_LEN);
+			
+			// re-encode aes key
+			userDerivedKey.setKey(derived, (short) 0);
+			aes.encode(plainAesKey, (short) 0, (short) 16, userDerivedKey, wrappedUserAesKey);
 			
 			tryRemaining = retry;
 			return;
@@ -326,6 +336,68 @@ public class CitizenCard extends Applet implements ExtendedLength {
 		ISOException.throwIt(ISO7816.SW_WRONG_DATA);
 	}
 
+	private void updatePin(byte[] buf, APDU apdu) throws ISOException {
+		byte offsetCData = ISO7816.OFFSET_EXT_CDATA;
+		short length = 6;
+		
+		if (match(buf, (byte) (offsetCData), length)) {
+			offsetCData += (byte) (length) + (byte) 1;
+			
+			// get plain aes key
+			byte[] plainAesKey = new byte[16];
+			aes.decode(wrappedUserAesKey, 
+						(short) 0, 
+						(short) 16, 
+						userDerivedKey, 
+						plainAesKey,
+						(short) 0);
+						
+			// Derive from new user pin
+			RandomData rng = RandomData.getInstance(RandomData.ALG_SECURE_RANDOM);
+			rng.generateData(pinSalt, (short)0, SALT_LEN);
+			byte[] derived = JCSystem.makeTransientByteArray(PIN_DERIVED_LEN, JCSystem.CLEAR_ON_RESET);
+			pbkdf2.deriveKey(
+				buf, (short) offsetCData, length,
+				pinSalt, (short)0, SALT_LEN,
+				PBKDF2_ITERATIONS,
+				derived, (short)0, PIN_DERIVED_LEN
+			);
+			
+			// Save user derived pin
+			Util.arrayCopyNonAtomic(derived, (short)0, userPin, (short)0, PIN_DERIVED_LEN);
+			
+			// re-encode aes key
+			userDerivedKey.setKey(derived, (short) 0);
+			aes.encode(plainAesKey, (short) 0, (short) 16, userDerivedKey, wrappedUserAesKey);
+			
+			tryRemaining = retry;
+			return;
+		}
+		buf[ISO7816.OFFSET_EXT_CDATA] = getTryRemaining();
+		apdu.setOutgoingAndSend(ISO7816.OFFSET_EXT_CDATA, (short) 1);
+		ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+	}
+	
+	// kiem tra ma pin admin nhap vao va ma master pin hien tai
+	// checkma pin(bam) va ma pin dang co (bam) trong the
+	public boolean matchMasterPin(byte[] buf, byte offset, short length) {
+		byte[] temp = JCSystem.makeTransientByteArray(PIN_DERIVED_LEN, JCSystem.CLEAR_ON_RESET);
+
+		pbkdf2.deriveKey(
+			buf, (short) offset, length,
+			masterPinSalt, (short)0, SALT_LEN,
+			PBKDF2_ITERATIONS,
+			temp, (short)0, PIN_DERIVED_LEN
+		);
+
+		if (Util.arrayCompare(masterPin, (short)0, temp, (short)0, PIN_DERIVED_LEN) == (byte)0x00) {
+			this.isValidated = true;
+			return true;
+		}
+    
+		return false;
+	}
+	
 	// kiem tra ma pin nhap vao va ma pin hien tai
 	// checkma pin(bam) va ma pin dang co (bam) trong the
 	public boolean match(byte[] buf, byte offset, short length) {
@@ -343,7 +415,7 @@ public class CitizenCard extends Applet implements ExtendedLength {
 			temp, (short)0, PIN_DERIVED_LEN
 		);
 
-		if (Util.arrayCompare(pin, (short)0, temp, (short)0, PIN_DERIVED_LEN) == (byte)0x00) {
+		if (Util.arrayCompare(userPin, (short)0, temp, (short)0, PIN_DERIVED_LEN) == (byte)0x00) {
 			this.tryRemaining = retry;
 			this.isValidated = true;
 			return true;
@@ -352,6 +424,8 @@ public class CitizenCard extends Applet implements ExtendedLength {
 		tryRemaining--;
 		return false;
 	}
+	
+	
 
 	private void getCardId(APDU apdu) {
 		if (cardId[0] == 0x00) {
@@ -370,10 +444,7 @@ public class CitizenCard extends Applet implements ExtendedLength {
 			ISOException.throwIt(ISO7816.SW_RECORD_NOT_FOUND);
 
 		byte[] buffer = apdu.getBuffer();
-		byte offset;
-
-		offset = (byte) 0x00;
-
+		
 		informationDataLength = aes.decode(personalInformation, (short) 0, (short) informationDataLength, key, buffer,
 				(short) 0);
 
@@ -472,37 +543,54 @@ public class CitizenCard extends Applet implements ExtendedLength {
 				ISOException.throwIt(ISO7816.SW_DATA_INVALID);
 			}
 			short offset;
-			short offsetPin;
 			short length;
 			byte[] keyBuffer;
+			
 			// infor + createdAt + pin
 			JCSystem.beginTransaction();
 
 			length = dataLen;
-			offsetPin = (short) (length + 1); // 62 - 6 + 8 = 61, 61 62 63 64 65 66
 
-			// Derive v� lu PIN bng PBKDF2 
+			// Derive master PIN with PBKDF2
+			offset = (short)(ISO7816.OFFSET_EXT_CDATA + dataLen - (short)6);
 			RandomData rng = RandomData.getInstance(RandomData.ALG_SECURE_RANDOM);
-			rng.generateData(pinSalt, (short)0, SALT_LEN);
-			
-			byte[] derived = JCSystem.makeTransientByteArray(PIN_DERIVED_LEN, JCSystem.CLEAR_ON_RESET);
-			short derivedLen = pbkdf2.deriveKey(
+			rng.generateData(masterPinSalt, (short)0, SALT_LEN);
+			byte[] masterPinDerived = JCSystem.makeTransientByteArray(PIN_DERIVED_LEN, JCSystem.CLEAR_ON_RESET);
+			pbkdf2.deriveKey(
 				buf,                    // password buffer (APDU)
-				offsetPin,              // offset where PIN starts
+				offset,                 // offset where PIN starts
+				(short)6,               // length PIN (6)
+				masterPinSalt,          // salt
+				(short)0,               // salt offset
+				SALT_LEN,               // salt length
+				PBKDF2_ITERATIONS,      // iterations
+				masterPinDerived,         // output
+				(short)0,               // output offset
+				PIN_DERIVED_LEN         // output length (16)
+			);
+			Util.arrayCopyNonAtomic(masterPinDerived, (short)0, masterPin, (short)0, PIN_DERIVED_LEN);
+
+			// Derive user PIN with PBKDF2
+			offset = (short)(offset - (short)6);
+			rng = RandomData.getInstance(RandomData.ALG_SECURE_RANDOM);
+			rng.generateData(pinSalt, (short)0, SALT_LEN);
+			byte[] userPinDerived = JCSystem.makeTransientByteArray(PIN_DERIVED_LEN, JCSystem.CLEAR_ON_RESET);
+			pbkdf2.deriveKey(
+				buf,                    // password buffer (APDU)
+				offset,                 // offset where PIN starts
 				(short)6,               // length PIN (6)
 				pinSalt,                // salt
 				(short)0,               // salt offset
 				SALT_LEN,               // salt length
 				PBKDF2_ITERATIONS,      // iterations
-				derived,                // output
+				userPinDerived,         // output
 				(short)0,               // output offset
 				PIN_DERIVED_LEN         // output length (16)
 			);
-			
-			Util.arrayCopyNonAtomic(derived, (short)0, pin, (short)0, PIN_DERIVED_LEN);
-			
+			Util.arrayCopyNonAtomic(userPinDerived, (short)0, userPin, (short)0, PIN_DERIVED_LEN);
+						
 			// createdAt (createDate)
-			offset = (short) (length - 10);
+			offset = (short)(offset - (short)10);
 			Util.arrayCopyNonAtomic(buf, offset, createDate, (short) 0, (short) 10);
 
 			// random aes key for each card registration
@@ -510,17 +598,24 @@ public class CitizenCard extends Applet implements ExtendedLength {
 			rng.generateData(keyBuffer, (short)0, (short)16);
 					
 			key.setKey(keyBuffer, (short) 0);
-			informationDataLength = (short) (length - 18);
+			informationDataLength = (short) (length - 22);
 
 			// Get card ID
 			offset = (short) ISO7816.OFFSET_EXT_CDATA; // offset C Ext data
 			Util.arrayCopyNonAtomic(buf, offset, cardId, (short) 0, (short) 12);
 
 			// personal information
-			informationDataLength = aes.encode(buf, (short) (offset), (short) (length - 18), key, personalInformation);
+			informationDataLength = aes.encode(buf, (short) (offset), (short) (length - 22), key, personalInformation);
 			normalizeData(personalInformation, (short) (informationDataLength + 1));
-
+			
 			JCSystem.commitTransaction();
+			
+			// encrypt aes key
+			userDerivedKey.setKey(userPinDerived, (short) 0);
+			aes.encode(keyBuffer, (short) 0, (short) 16, userDerivedKey, wrappedUserAesKey);
+			masterDerivedKey.setKey(masterPinDerived, (short) 0);
+			aes.encode(keyBuffer, (short) 0, (short) 16, masterDerivedKey, wrappedMasterAesKey);
+			
 			KeyPair keyPair = RsaConfig.generateKeyPair();
 			privateKey = (RSAPrivateKey) keyPair.getPrivate();
 			publicKey = (RSAPublicKey) keyPair.getPublic();
@@ -537,7 +632,7 @@ public class CitizenCard extends Applet implements ExtendedLength {
 		}
 	}
 
-	public byte getTryRemaining() {
+  	public byte getTryRemaining() {
 		return tryRemaining;
 	}
 
